@@ -10,6 +10,9 @@ import (
 
 const baseURL = "https://www.google.com/travel/flights"
 
+// Google Flights serves an unsupported-browser page to Go's default user agent.
+const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
 type Client struct {
 	HTTPClient *http.Client
 	Options    URLOptions
@@ -34,6 +37,7 @@ func (c *Client) Fetch(ctx context.Context, query TFS) ([]byte, error) {
 	}
 
 	req.Header.Set("Accept", "text/html")
+	req.Header.Set("User-Agent", userAgent)
 
 	res, err := c.HTTPClient.Do(req)
 	if err != nil {

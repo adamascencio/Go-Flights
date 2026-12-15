@@ -1,0 +1,114 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"reflect"
+	"strings"
+	"testing"
+
+	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
+)
+
+func TestParseOutput(t *testing.T) {
+	for _, format := range []string{"", "json", "table", "xml", "JSON"} {
+		t.Run("format="+format, func(t *testing.T) {
+			args := []string{"-from", "LAX", "-to", "MEX", "-date", "2026-11-10"}
+			if format != "" {
+				args = append(args, "-output", format)
+			}
+			_, options, err := Parse(args, io.Discard)
+			if format == "xml" || format == "JSON" {
+				if err == nil || !strings.Contains(err.Error(), "invalid -output") {
+					t.Fatalf("expected invalid output error, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := format
+			if want == "" {
+				want = "table"
+			}
+			if options.Output != want {
+				t.Fatalf("output = %q, want %q", options.Output, want)
+			}
+		})
+	}
+}
+
+func TestPrintResultsJSON(t *testing.T) {
+	results := []gf.FlightResult{{
+		Airline: "Airline <Example>", DepartureDate: "11/10", DepartureTime: "9:00 AM",
+		ArrivalDate: "11/11", ArrivalTime: "1:00 AM", FlightDuration: "16 hr",
+		Price: 123, Currency: "USD", PriceBasis: "one way",
+		Layovers: []string{"Layover (1 of 1) is a 2 hr layover at Example."},
+	}}
+	var output bytes.Buffer
+	if err := printResults(&output, results, "json"); err != nil {
+		t.Fatal(err)
+	}
+	var decoded []gf.FlightResult
+	if err := json.Unmarshal(output.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(decoded, results) {
+		t.Fatalf("JSON lost flight details: got %+v, want %+v", decoded, results)
+	}
+	output.Reset()
+	if err := printResults(&output, nil, "json"); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "[]\n" {
+		t.Fatalf("empty results = %q, want an empty JSON array", output.String())
+	}
+}
+
+func TestPrintResultsTableAlignment(t *testing.T) {
+	results := []gf.FlightResult{
+		{Airline: "A", DepartureDate: "11/10", DepartureTime: "9:00 AM", ArrivalTime: "1:00 PM", Price: 9},
+		{Airline: "A much longer airline", DepartureDate: "11/11", DepartureTime: "11:00 AM", ArrivalTime: "11:00 PM", Price: 1234,
+			Layovers: []string{"Layover (1 of 1) is a 2 hr 15 min layover at Example."}},
+	}
+	var output bytes.Buffer
+	if err := printResults(&output, results, "table"); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(output.String(), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("expected header and two rows, got %q", output.String())
+	}
+	columns := [][]string{
+		{"Departure Date", "11/10", "11/11"},
+		{"Departure Time", "9:00 AM", "11:00 AM"},
+		{"Arrival Time", "1:00 PM", "11:00 PM"},
+		{"Price", "9", "1234"},
+	}
+	for _, column := range columns {
+		want := strings.Index(lines[0], column[0])
+		for i := 1; i < len(lines); i++ {
+			if got := strings.LastIndex(lines[i], column[i]); got != want {
+				t.Errorf("column %q starts at %d in row %d, want %d", column[0], got, i, want)
+			}
+		}
+	}
+	if !strings.Contains(lines[2], "2 hr 15 min") || strings.Contains(output.String(), "\t") {
+		t.Fatalf("unexpected table rendering: %q", output.String())
+	}
+}
+
+type failingOutput struct{ err error }
+
+func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
+
+func TestPrintResultsWriteError(t *testing.T) {
+	want := errors.New("output unavailable")
+	for _, format := range []string{"json", "table"} {
+		if err := printResults(failingOutput{want}, nil, format); !errors.Is(err, want) {
+			t.Errorf("%s output error = %v, want %v", format, err, want)
+		}
+	}
+}
