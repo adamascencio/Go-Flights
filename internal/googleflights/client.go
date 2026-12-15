@@ -41,18 +41,18 @@ func (c *Client) Fetch(ctx context.Context, query TFS) ([]byte, error) {
 
 	res, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch flights: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrUpstream, err)
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("failed to fetch flights: HTTP %s", res.Status)
+		return nil, fmt.Errorf("%w: HTTP %s", ErrUpstream, res.Status)
 	}
 
 	const maxBodySize = 10 << 20 // 10MB
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxBodySize+1))
 	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrUpstream, err)
 	}
 	if len(body) > maxBodySize {
 		return nil, fmt.Errorf("response exceeds %d bytes", maxBodySize)

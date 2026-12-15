@@ -1,39 +1,79 @@
-// Package cli translates command-line arguments into a Google Flights query.
+// Package cli translates command-line arguments into Google Flights searches.
 package cli
 
 import (
 	"context"
-	"errors"
 	"flag"
-
-	"io"
-
+	"fmt"
 	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
+	"io"
+	"strings"
+	"time"
 )
 
-// Run fetches and prints flights for a single departure date.
-func Run(args []string, stdout, stderr io.Writer) error {
-	request, options, err := Parse(args, stderr)
-	if errors.Is(err, flag.ErrHelp) {
-		return nil
+func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	req, o, err := Parse(args, stderr)
+	if err == flag.ErrHelp {
+		return 0
 	}
-	if err != nil {
-		return err
+	if err == nil {
+		var res response
+		res, err = search(context.Background(), req, gf.NewClient(o.URL))
+		if err == nil {
+			err = printResults(stdout, res, o)
+		}
 	}
-	query := request.Queries()[0]
-	client := gf.NewClient(options.URL)
-	body, err := client.Fetch(context.Background(), query)
-	if err != nil {
-		return err
+	if err == nil {
+		return 0
 	}
+	e := classify(err)
+	if o.Output == "json" || wantsJSON(args) {
+		envelope := struct {
+			Version string `json:"schema_version"`
+			Error   *Error `json:"error"`
+		}{schemaVersion, e}
+		if writeErr := writeJSON(stdout, envelope, o.Pretty); writeErr != nil {
+			fmt.Fprintln(stderr, writeErr)
+			return 1
+		}
+	} else {
+		fmt.Fprintln(stderr, e)
+	}
+	return e.exit()
+}
 
-	flightResults, err := gf.ParseResults(body, *query.Legs[0].DepartureDate, options.URL.Currency)
-	if err != nil {
-		return err
+// Flag parsing may stop before it reaches the output selector.
+func wantsJSON(args []string) bool {
+	for i, arg := range args {
+		switch strings.TrimLeft(arg, "-") {
+		case "output=json":
+			return true
+		case "output":
+			if i+1 < len(args) && args[i+1] == "json" {
+				return true
+			}
+		}
 	}
+	return false
+}
 
-	fields := request.Sort
-	sortResults(flightResults, fields)
-
-	return printResults(stdout, flightResults, options.Output)
+func search(ctx context.Context, r Request, c *gf.Client) (response, error) {
+	q := r.Queries()[0]
+	res := response{Version: schemaVersion, Query: query{r, "one_way"}}
+	u, err := gf.BuildURL(q, c.Options)
+	if err != nil {
+		return res, err
+	}
+	res.SearchURL = u.String()
+	body, err := c.Fetch(ctx, q)
+	if err != nil {
+		return res, err
+	}
+	flights, err := gf.ParseResults(body, r.Date, *r.Currency)
+	if err != nil {
+		return res, err
+	}
+	res.Meta = metadata{Attempts: 1, FetchedAt: time.Now().UTC()}
+	res.finish(flights)
+	return res, nil
 }

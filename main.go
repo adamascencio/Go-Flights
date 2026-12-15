@@ -1,15 +1,8 @@
 package main
 
 import (
-	"fmt"
-	"os"
-
 	"github.com/adamascencio/Go-Flights/internal/cli"
+	"os"
 )
 
-func main() {
-	if err := cli.Run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
+func main() { os.Exit(cli.Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }

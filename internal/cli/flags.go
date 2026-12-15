@@ -13,6 +13,7 @@ type Options struct {
 	URL gf.URLOptions
 
 	Output string
+	Pretty bool
 }
 
 // Parse validates flags and builds TFS and the separate URL options.
@@ -52,6 +53,8 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 	fs.IntVar(departureEnd, "latest-departure-hour", -1, "last included departure hour (0-23)")
 	fs.IntVar(arrivalStart, "earliest-arrival-hour", -1, "first included arrival hour (0-23)")
 	fs.IntVar(arrivalEnd, "latest-arrival-hour", -1, "last included arrival hour (0-23)")
+	pretty := fs.Bool("pretty", false, "indent JSON output")
+	limit := fs.Int("limit", 0, "maximum results after sorting (0 for all)")
 	fs.Usage = func() {}
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -62,7 +65,7 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 		}
 		return Request{}, Options{}, invalid(flagField(err), "%v", err)
 	}
-	o := Options{Output: *outputFormat, URL: gf.URLOptions{Language: strings.TrimSpace(*language), Region: strings.ToLower(strings.TrimSpace(*region))}}
+	o := Options{Pretty: *pretty, Output: *outputFormat, URL: gf.URLOptions{Language: strings.TrimSpace(*language), Region: strings.ToLower(strings.TrimSpace(*region))}}
 	var r Request
 	if fs.NArg() > 0 {
 		return r, o, invalid("args", "unexpected positional arguments: %s", strings.Join(fs.Args(), " "))
@@ -94,6 +97,9 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 		MaxStops: optional(stops), MaxPrice: optional(maxPrice), MaxDurationMinutes: optional(duration), MaxLayoverMinutes: optional(layover),
 		EarliestDepartureHour: optional(departureStart), LatestDepartureHour: optional(departureEnd), EarliestArrivalHour: optional(arrivalStart), LatestArrivalHour: optional(arrivalEnd),
 		Airlines: list("airlines", airlines), ExcludeAirlines: list("exclude-airlines", excludeAirlines), Connections: list("connections", connections), ExcludeConnections: list("exclude-connections", excludeConnections), Sort: list("sort", sortBy)}
+	if visited["limit"] {
+		r.Limit = limit
+	}
 	if visited["children"] {
 		r.Children = children
 	}
@@ -125,7 +131,7 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 func flagField(err error) string {
 	for _, word := range strings.Fields(err.Error()) {
 		if strings.HasPrefix(word, "-") {
-			return strings.ReplaceAll(strings.TrimLeft(word, "-"), "-", "_")
+			return strings.ReplaceAll(strings.Trim(word, "-:"), "-", "_")
 		}
 	}
 	return "args"

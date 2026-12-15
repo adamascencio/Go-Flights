@@ -10,6 +10,7 @@ import (
 )
 
 type Request struct {
+	Limit                 *int     `json:"limit,omitempty"`
 	From                  string   `json:"from"`
 	To                    string   `json:"to"`
 	Date                  string   `json:"date"`
@@ -85,8 +86,11 @@ func (r *Request) Validate() *Error {
 	if r.From == r.To {
 		return invalid("to", "origin and destination must differ")
 	}
-	if _, err := time.Parse(time.DateOnly, r.Date); err != nil {
-		return invalid("date", "invalid date %q, use YYYY-MM-DD", r.Date)
+	if err := checkDate("date", r.Date); err != nil {
+		return err
+	}
+	if r.Limit != nil && *r.Limit < 0 {
+		return invalid("limit", "limit must be nonnegative")
 	}
 	total := 0
 	for _, p := range r.passengers() {
@@ -197,4 +201,19 @@ func (r Request) Queries() []gf.TFS {
 	}
 	q.Legs = []gf.FlightLeg{leg}
 	return []gf.TFS{q}
+}
+
+func checkDate(field, date string) *Error {
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return invalid(field, "invalid %s %q, use YYYY-MM-DD", field, date)
+	}
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	if d.Before(today.AddDate(0, 0, -1)) {
+		return invalid(field, "%s %s is in the past", field, date)
+	}
+	if d.After(today.AddDate(0, 0, 331)) {
+		return invalid(field, "%s must be within 331 days", field)
+	}
+	return nil
 }

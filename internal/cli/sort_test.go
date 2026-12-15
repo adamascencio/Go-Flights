@@ -47,7 +47,7 @@ func TestSortResults(t *testing.T) {
 func TestParseSortFlag(t *testing.T) {
 	for _, value := range []string{"departure-time", "arrival-time", "price", "layover-duration", "layover-duration,price", "price,arrival-time,departure-time", "invalid", "price,invalid", "price,", ",price"} {
 		t.Run(value, func(t *testing.T) {
-			request, _, err := Parse([]string{"-from", "LAX", "-to", "MEX", "-date", "2026-11-10", "-sort", value}, io.Discard)
+			request, _, err := Parse([]string{"-from", "LAX", "-to", "MEX", "-date", day(5), "-sort", value}, io.Discard)
 			if value == "invalid" || value == "price,invalid" || value == "price," || value == ",price" {
 				if err == nil {
 					t.Fatal("expected invalid sort to be rejected")

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"reflect"
+
 	"strings"
 	"testing"
 
@@ -15,7 +15,7 @@ import (
 func TestParseOutput(t *testing.T) {
 	for _, format := range []string{"", "json", "table", "xml", "JSON"} {
 		t.Run("format="+format, func(t *testing.T) {
-			args := []string{"-from", "LAX", "-to", "MEX", "-date", "2026-11-10"}
+			args := []string{"-from", "LAX", "-to", "MEX", "-date", day(5)}
 			if format != "" {
 				args = append(args, "-output", format)
 			}
@@ -48,22 +48,19 @@ func TestPrintResultsJSON(t *testing.T) {
 		TotalLayoverMinutes: 120,
 	}}
 	var output bytes.Buffer
-	if err := printResults(&output, results, "json"); err != nil {
+	res := response{Version: schemaVersion}
+	res.finish(results)
+	if err := printResults(&output, res, Options{Output: "json"}); err != nil {
 		t.Fatal(err)
 	}
-	var decoded []gf.FlightResult
-	if err := json.Unmarshal(output.Bytes(), &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(decoded, results) {
-		t.Fatalf("JSON lost flight details: got %+v, want %+v", decoded, results)
+	var decoded response
+	if json.Unmarshal(output.Bytes(), &decoded) != nil || decoded.Count != 1 || decoded.Results[0].Price.Amount != 123 || strings.Count(output.String(), "\n") != 1 {
+		t.Fatal(output.String())
 	}
 	output.Reset()
-	if err := printResults(&output, nil, "json"); err != nil {
-		t.Fatal(err)
-	}
-	if output.String() != "[]\n" {
-		t.Fatalf("empty results = %q, want an empty JSON array", output.String())
+	res.finish(nil)
+	if err := printResults(&output, res, Options{Output: "json", Pretty: true}); err != nil || !strings.Contains(output.String(), `"results": []`) {
+		t.Fatal(output.String())
 	}
 }
 
@@ -74,7 +71,9 @@ func TestPrintResultsTableAlignment(t *testing.T) {
 			TotalLayoverMinutes: 135},
 	}
 	var output bytes.Buffer
-	if err := printResults(&output, results, "table"); err != nil {
+	var res response
+	res.finish(results)
+	if err := printResults(&output, res, Options{Output: "table"}); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSuffix(output.String(), "\n"), "\n")
@@ -107,7 +106,7 @@ func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 func TestPrintResultsWriteError(t *testing.T) {
 	want := errors.New("output unavailable")
 	for _, format := range []string{"json", "table"} {
-		if err := printResults(failingOutput{want}, nil, format); !errors.Is(err, want) {
+		if err := printResults(failingOutput{want}, response{}, Options{Output: format}); !errors.Is(err, want) {
 			t.Errorf("%s output error = %v, want %v", format, err, want)
 		}
 	}

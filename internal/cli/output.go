@@ -6,33 +6,84 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
-func printResults(output io.Writer, results []gf.FlightResult, format string) error {
-	switch format {
-	case "json":
-		if results == nil {
-			results = []gf.FlightResult{}
-		}
-		encoder := json.NewEncoder(output)
-		encoder.SetIndent("", "  ")
-		return encoder.Encode(results)
-	case "table":
-		table := tabwriter.NewWriter(output, 0, 0, 2, ' ', 0)
-		if _, err := fmt.Fprintln(table, "Airline\tDeparture Date\tDeparture Time\tArrival Time\tPrice\tLayovers"); err != nil {
+const schemaVersion = "1"
+
+type query struct {
+	Request
+	Trip string `json:"trip"`
+}
+type metadata struct {
+	Cached    bool      `json:"cached"`
+	Attempts  int       `json:"attempts"`
+	FetchedAt time.Time `json:"fetched_at"`
+}
+type price struct {
+	Amount   int    `json:"amount"`
+	Currency string `json:"currency"`
+	Basis    string `json:"basis"`
+}
+type result struct {
+	Date                string         `json:"date"`
+	Airlines            []string       `json:"airlines"`
+	Departure           gf.AirportTime `json:"departure"`
+	Arrival             gf.AirportTime `json:"arrival"`
+	DurationMinutes     int            `json:"duration_minutes"`
+	Stops               int            `json:"stops"`
+	Layovers            []gf.Layover   `json:"layovers"`
+	TotalLayoverMinutes int            `json:"total_layover_minutes"`
+	Price               price          `json:"price"`
+	FareNotes           []string       `json:"fare_notes"`
+}
+type response struct {
+	Version    string   `json:"schema_version"`
+	Query      query    `json:"query"`
+	SearchURL  string   `json:"search_url"`
+	Count      int      `json:"count"`
+	TotalFound int      `json:"total_found"`
+	Truncated  bool     `json:"truncated"`
+	Meta       metadata `json:"meta"`
+	Results    []result `json:"results"`
+}
+
+func (r *response) finish(flights []gf.FlightResult) {
+	sortResults(flights, r.Query.Sort)
+	r.TotalFound = len(flights)
+	if n := r.Query.Limit; n != nil && *n > 0 && *n < len(flights) {
+		flights = flights[:*n]
+		r.Truncated = true
+	}
+	r.Count = len(flights)
+	r.Results = make([]result, len(flights))
+	for i, f := range flights {
+		r.Results[i] = result{Date: f.Date, Airlines: f.Airlines, Departure: f.Departure, Arrival: f.Arrival, DurationMinutes: f.DurationMinutes, Stops: len(f.Layovers), Layovers: f.Layovers, TotalLayoverMinutes: f.TotalLayoverMinutes, Price: price{f.Price, f.Currency, f.PriceBasis}, FareNotes: f.FareNotes}
+	}
+}
+
+func writeJSON(w io.Writer, v any, pretty bool) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	if pretty {
+		enc.SetIndent("", "  ")
+	}
+	return enc.Encode(v)
+}
+func printResults(w io.Writer, r response, o Options) error {
+	if o.Output == "json" {
+		return writeJSON(w, r, o.Pretty)
+	}
+	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	if _, err := fmt.Fprintln(table, "Airline\tDeparture Date\tDeparture Time\tArrival Time\tPrice\tLayovers"); err != nil {
+		return err
+	}
+	for _, f := range r.Results {
+		if _, err := fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d %s\t%d min\n", strings.Join(f.Airlines, ", "), f.Date, strings.TrimPrefix(f.Departure.LocalTime, f.Date+"T"), f.Arrival.LocalTime, f.Price.Amount, f.Price.Currency, f.TotalLayoverMinutes); err != nil {
 			return err
 		}
-		for _, flight := range results {
-			if _, err := fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\n",
-				strings.Join(flight.Airlines, ", "), flight.Date, flight.Departure.LocalTime,
-				flight.Arrival.LocalTime, flight.Price, fmt.Sprintf("%d min", flight.TotalLayoverMinutes)); err != nil {
-				return err
-			}
-		}
-		return table.Flush()
-	default:
-		return fmt.Errorf("invalid -output %q; use json or table", format)
 	}
+	return table.Flush()
 }
