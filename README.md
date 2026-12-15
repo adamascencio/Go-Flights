@@ -62,6 +62,24 @@ Up to two dates run concurrently. Each HTTP request has a 20-second timeout. Ver
 
 Successful results, including empty searches, are stored under the OS user cache directory in `go-flights/`. The key includes the schema version and full URL. Sorting and limiting reuse the same entry. Entries older than ten days are removed on startup. Use `-no-cache` before booking to bypass reads and save fresh results.
 
+## Grok Bot
+
+Grok Bot needs both the executable on the Bot's computer and the instructions in its private skill library. You can set up both through [Bot chat](https://docs.grok.com/grok-bot/chat-and-collaboration).
+
+1. **Install the CLI.** From the root of this checkout, run `git archive --format=zip -o go-flights-source.zip HEAD` to package the committed source. Attach the ZIP to the Bot you want to use and send this message.
+
+   > Extract the attached Go-Flights source on your computer. From the folder containing go.mod, use Go 1.26.4 or newer to run `go build -o go-flights .`. Put the executable in a directory on your PATH. Run `go-flights -help` from another directory and confirm it lists `-date-end` and `-return`. If you can't run it, tell me what failed.
+
+2. **Save the skill.** Attach [SKILL.md](skills/go-flights/SKILL.md) from this checkout in the same chat and send this message.
+
+   > Save the attached instructions as a private skill named go-flights. Use it for flight prices, schedules, routes and cheapest-date searches. Keep the examples and error handling.
+
+3. **Test it by name.** Ask the Bot to run a search and check the transcript for a `go-flights -output json` command.
+
+   > Use go-flights to find the cheapest nonstop flight from LAX to MEX 30 days from today. Include the price, currency and Google Flights search link.
+
+If the Bot can't find the skill, open **Connect apps**, select the connected count next to the title, then enable **go-flights** under **Private skills**. The [private skill library](https://docs.grok.com/grok-bot/skills-routines-and-automations) is shared across Bots. If another Bot reports `command not found`, repeat step 1 on that Bot's computer.
+
 ## Grok Build
 
 Put the built `go-flights` executable on PATH. Copy [the skill directory](skills/go-flights/SKILL.md) into a [Grok Build skill location](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md). For personal use run the following from the checkout.
