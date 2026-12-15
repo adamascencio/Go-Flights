@@ -29,14 +29,13 @@ func Run(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	flightResults, err := gf.ParseResults(body)
+	flightResults, err := gf.ParseResults(body, *query.Legs[0].DepartureDate, options.URL.Currency)
 	if err != nil {
 		return err
 	}
 
-	if err := sortResults(flightResults, options.Sort, *query.Legs[0].DepartureDate); err != nil {
-		return err
-	}
+	fields, _ := parseSortFields(options.Sort)
+	sortResults(flightResults, fields)
 
 	return printResults(stdout, flightResults, options.Output)
 }

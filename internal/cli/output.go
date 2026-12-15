@@ -26,8 +26,8 @@ func printResults(output io.Writer, results []gf.FlightResult, format string) er
 		}
 		for _, flight := range results {
 			if _, err := fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\n",
-				flight.Airline, flight.DepartureDate, flight.DepartureTime,
-				flight.ArrivalTime, flight.Price, strings.Join(layoverDurations(flight.Layovers), ", ")); err != nil {
+				strings.Join(flight.Airlines, ", "), flight.Date, flight.Departure.LocalTime,
+				flight.Arrival.LocalTime, flight.Price, fmt.Sprintf("%d min", flight.TotalLayoverMinutes)); err != nil {
 				return err
 			}
 		}

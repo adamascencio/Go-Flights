@@ -42,10 +42,10 @@ func TestParseOutput(t *testing.T) {
 
 func TestPrintResultsJSON(t *testing.T) {
 	results := []gf.FlightResult{{
-		Airline: "Airline <Example>", DepartureDate: "11/10", DepartureTime: "9:00 AM",
-		ArrivalDate: "11/11", ArrivalTime: "1:00 AM", FlightDuration: "16 hr",
+		Airlines: []string{"Airline <Example>"}, Date: "11/10", Departure: gf.AirportTime{LocalTime: "9:00 AM"},
+		Arrival: gf.AirportTime{LocalTime: "11/11 1:00 AM"}, DurationMinutes: 960,
 		Price: 123, Currency: "USD", PriceBasis: "one way",
-		Layovers: []string{"Layover (1 of 1) is a 2 hr layover at Example."},
+		TotalLayoverMinutes: 120,
 	}}
 	var output bytes.Buffer
 	if err := printResults(&output, results, "json"); err != nil {
@@ -69,9 +69,9 @@ func TestPrintResultsJSON(t *testing.T) {
 
 func TestPrintResultsTableAlignment(t *testing.T) {
 	results := []gf.FlightResult{
-		{Airline: "A", DepartureDate: "11/10", DepartureTime: "9:00 AM", ArrivalTime: "1:00 PM", Price: 9},
-		{Airline: "A much longer airline", DepartureDate: "11/11", DepartureTime: "11:00 AM", ArrivalTime: "11:00 PM", Price: 1234,
-			Layovers: []string{"Layover (1 of 1) is a 2 hr 15 min layover at Example."}},
+		{Airlines: []string{"A"}, Date: "11/10", Departure: gf.AirportTime{LocalTime: "9:00 AM"}, Arrival: gf.AirportTime{LocalTime: "1:00 PM"}, Price: 9},
+		{Airlines: []string{"A much longer airline"}, Date: "11/11", Departure: gf.AirportTime{LocalTime: "11:00 AM"}, Arrival: gf.AirportTime{LocalTime: "11:00 PM"}, Price: 1234,
+			TotalLayoverMinutes: 135},
 	}
 	var output bytes.Buffer
 	if err := printResults(&output, results, "table"); err != nil {
@@ -95,7 +95,7 @@ func TestPrintResultsTableAlignment(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(lines[2], "2 hr 15 min") || strings.Contains(output.String(), "\t") {
+	if !strings.Contains(lines[2], "135 min") || strings.Contains(output.String(), "\t") {
 		t.Fatalf("unexpected table rendering: %q", output.String())
 	}
 }

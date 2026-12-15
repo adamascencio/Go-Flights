@@ -10,10 +10,10 @@ import (
 
 func TestSortResults(t *testing.T) {
 	flights := []gf.FlightResult{
-		{Airline: "A", DepartureDate: "12/31", DepartureTime: "12:00 PM", ArrivalDate: "01/1", ArrivalTime: "12:05 AM", Price: 300, Layovers: []string{"Layover (1 of 2) is a 30 min layover at X.", "Layover (2 of 2) is a 45 min layover at Y."}},
-		{Airline: "B", DepartureDate: "12/31", DepartureTime: "12:00 AM", ArrivalDate: "12/31", ArrivalTime: "11:00 PM", Price: 100, Layovers: []string{"Layover (1 of 1) is a 1 hr layover at X."}},
-		{Airline: "C", DepartureDate: "12/31", DepartureTime: "9:00 AM", ArrivalDate: "12/31", ArrivalTime: "12:00 PM", Price: 100},
-		{Airline: "D", DepartureDate: "12/31", DepartureTime: "10:00 PM", ArrivalDate: "01/1", ArrivalTime: "1:00 AM", Price: 200, Layovers: []string{"Layover (1 of 1) is a 1 hr 30 min layover at X."}},
+		{Airlines: []string{"A"}, Date: "12/31", Departure: gf.AirportTime{LocalTime: "12:00"}, Arrival: gf.AirportTime{LocalTime: "2027-01-01T00:05"}, Price: 300, TotalLayoverMinutes: 75},
+		{Airlines: []string{"B"}, Date: "12/31", Departure: gf.AirportTime{LocalTime: "00:00"}, Arrival: gf.AirportTime{LocalTime: "2026-12-31T23:00"}, Price: 100, TotalLayoverMinutes: 60},
+		{Airlines: []string{"C"}, Date: "12/31", Departure: gf.AirportTime{LocalTime: "09:00"}, Arrival: gf.AirportTime{LocalTime: "2026-12-31T12:00"}, Price: 100},
+		{Airlines: []string{"D"}, Date: "12/31", Departure: gf.AirportTime{LocalTime: "22:00"}, Arrival: gf.AirportTime{LocalTime: "2027-01-01T01:00"}, Price: 200, TotalLayoverMinutes: 90},
 	}
 	for _, tc := range []struct {
 		sort string
@@ -27,12 +27,11 @@ func TestSortResults(t *testing.T) {
 	} {
 		t.Run(tc.sort, func(t *testing.T) {
 			results := append([]gf.FlightResult(nil), flights...)
-			if err := sortResults(results, tc.sort, "2026-12-31"); err != nil {
-				t.Fatal(err)
-			}
+			fields, _ := parseSortFields(tc.sort)
+			sortResults(results, fields)
 			var got []string
 			for _, flight := range results {
-				got = append(got, flight.Airline)
+				got = append(got, flight.Airlines[0])
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %v, want %v", got, tc.want)
@@ -63,11 +62,11 @@ func TestParseSortFlag(t *testing.T) {
 
 func TestSortResultsMultipleFields(t *testing.T) {
 	flights := []gf.FlightResult{
-		{Airline: "A", DepartureDate: "11/10", DepartureTime: "10:00 AM", Price: 200},
-		{Airline: "B", DepartureDate: "11/10", DepartureTime: "9:00 AM", Price: 100},
-		{Airline: "C", DepartureDate: "11/10", DepartureTime: "8:00 AM", Price: 100},
-		{Airline: "D", DepartureDate: "11/10", DepartureTime: "8:00 AM", Price: 100},
-		{Airline: "E", DepartureDate: "11/10", DepartureTime: "7:00 AM", Price: 1, Layovers: []string{"Layover (1 of 1) is a 1 hr layover at X."}},
+		{Airlines: []string{"A"}, Date: "11/10", Departure: gf.AirportTime{LocalTime: "10:00"}, Price: 200},
+		{Airlines: []string{"B"}, Date: "11/10", Departure: gf.AirportTime{LocalTime: "09:00"}, Price: 100},
+		{Airlines: []string{"C"}, Date: "11/10", Departure: gf.AirportTime{LocalTime: "08:00"}, Price: 100},
+		{Airlines: []string{"D"}, Date: "11/10", Departure: gf.AirportTime{LocalTime: "08:00"}, Price: 100},
+		{Airlines: []string{"E"}, Date: "11/10", Departure: gf.AirportTime{LocalTime: "07:00"}, Price: 1, TotalLayoverMinutes: 60},
 	}
 	for _, tc := range []struct {
 		sort string
@@ -80,31 +79,15 @@ func TestSortResultsMultipleFields(t *testing.T) {
 	} {
 		t.Run(tc.sort, func(t *testing.T) {
 			results := append([]gf.FlightResult(nil), flights...)
-			if err := sortResults(results, tc.sort, "2026-11-10"); err != nil {
-				t.Fatal(err)
-			}
+			fields, _ := parseSortFields(tc.sort)
+			sortResults(results, fields)
 			var got []string
 			for _, flight := range results {
-				got = append(got, flight.Airline)
+				got = append(got, flight.Airlines[0])
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestSortResultsRejectsMalformedValues(t *testing.T) {
-	for _, tc := range []struct {
-		sort   string
-		flight gf.FlightResult
-	}{
-		{"departure-time", gf.FlightResult{DepartureDate: "11/10", DepartureTime: "invalid"}},
-		{"layover-duration", gf.FlightResult{Layovers: []string{"Layover (1 of 1) is a unknown layover at X."}}},
-		{"layover-duration", gf.FlightResult{Layovers: []string{"invalid"}}},
-	} {
-		if err := sortResults([]gf.FlightResult{tc.flight}, tc.sort, "2026-11-10"); err == nil {
-			t.Fatalf("expected error for %+v", tc)
-		}
 	}
 }
