@@ -40,14 +40,15 @@ type result struct {
 	FareNotes           []string       `json:"fare_notes"`
 }
 type response struct {
-	Version    string   `json:"schema_version"`
-	Query      query    `json:"query"`
-	SearchURL  string   `json:"search_url"`
-	Count      int      `json:"count"`
-	TotalFound int      `json:"total_found"`
-	Truncated  bool     `json:"truncated"`
-	Meta       metadata `json:"meta"`
-	Results    []result `json:"results"`
+	ByDate     []summary `json:"by_date,omitempty"`
+	Version    string    `json:"schema_version"`
+	Query      query     `json:"query"`
+	SearchURL  string    `json:"search_url"`
+	Count      int       `json:"count"`
+	TotalFound int       `json:"total_found"`
+	Truncated  bool      `json:"truncated"`
+	Meta       metadata  `json:"meta"`
+	Results    []result  `json:"results"`
 }
 
 func (r *response) finish(flights []gf.FlightResult) {

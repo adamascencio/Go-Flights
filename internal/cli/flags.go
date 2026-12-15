@@ -21,9 +21,11 @@ type Options struct {
 func Parse(args []string, output io.Writer) (Request, Options, error) {
 	fs := flag.NewFlagSet("go-flights", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	from := fs.String("from", "", "origin airport IATA code (required)")
-	to := fs.String("to", "", "destination airport IATA code (required)")
+	from := fs.String("from", "", "origin airport or metro IATA code (required)")
+	to := fs.String("to", "", "destination airport or metro IATA code (required)")
 	date := fs.String("date", "", "departure date (YYYY-MM-DD)")
+	end := fs.String("date-end", "", "last one-way departure date (inclusive, up to 14 dates)")
+	ret := fs.String("return", "", "round-trip return date (YYYY-MM-DD), hour filters apply to outbound only")
 	adults := fs.Int("adults", 1, "adult passengers")
 	children := fs.Int("children", 0, "child passengers")
 	lapInfants := fs.Int("infants-on-lap", 0, "infants traveling on an adult's lap")
@@ -34,8 +36,8 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 	maxPrice := fs.Int("max-price", -1, "maximum price in selected currency; -1 means unrestricted")
 	airlines := fs.String("airlines", "", "comma-separated included airline IATA codes")
 	excludeAirlines := fs.String("exclude-airlines", "", "comma-separated excluded airline IATA codes")
-	connections := fs.String("connections", "", "comma-separated included connection airport IATA codes")
-	excludeConnections := fs.String("exclude-connections", "", "comma-separated excluded connection airport IATA codes")
+	connections := fs.String("connections", "", "comma-separated included connection airport or metro IATA codes")
+	excludeConnections := fs.String("exclude-connections", "", "comma-separated excluded connection airport or metro IATA codes")
 	duration := fs.Int("max-duration", -1, "maximum leg duration in minutes; -1 means unrestricted")
 	layover := fs.Int("max-layover", -1, "maximum layover duration in minutes; -1 means unrestricted")
 	departureStart := fs.Int("departure-start-hour", -1, "earliest departure hour (0-23)")
@@ -97,6 +99,12 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 		MaxStops: optional(stops), MaxPrice: optional(maxPrice), MaxDurationMinutes: optional(duration), MaxLayoverMinutes: optional(layover),
 		EarliestDepartureHour: optional(departureStart), LatestDepartureHour: optional(departureEnd), EarliestArrivalHour: optional(arrivalStart), LatestArrivalHour: optional(arrivalEnd),
 		Airlines: list("airlines", airlines), ExcludeAirlines: list("exclude-airlines", excludeAirlines), Connections: list("connections", connections), ExcludeConnections: list("exclude-connections", excludeConnections), Sort: list("sort", sortBy)}
+	if visited["date-end"] {
+		r.DateEnd = end
+	}
+	if visited["return"] {
+		r.ReturnDate = ret
+	}
 	if visited["limit"] {
 		r.Limit = limit
 	}

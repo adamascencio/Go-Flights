@@ -10,6 +10,8 @@ import (
 )
 
 type Request struct {
+	DateEnd               *string  `json:"date_end,omitempty"`
+	ReturnDate            *string  `json:"return_date,omitempty"`
 	Limit                 *int     `json:"limit,omitempty"`
 	From                  string   `json:"from"`
 	To                    string   `json:"to"`
@@ -88,6 +90,29 @@ func (r *Request) Validate() *Error {
 	}
 	if err := checkDate("date", r.Date); err != nil {
 		return err
+	}
+	if r.DateEnd != nil {
+		if r.ReturnDate != nil {
+			return invalid("date_end", "date ranges only support one-way trips")
+		}
+		if err := checkDate("date_end", *r.DateEnd); err != nil {
+			return err
+		}
+		start, _ := time.Parse(time.DateOnly, r.Date)
+		if *r.DateEnd < r.Date {
+			return invalid("date_end", "date_end precedes date")
+		}
+		if *r.DateEnd > start.AddDate(0, 0, 13).Format(time.DateOnly) {
+			return invalid("date_end", "split the range into blocks of up to 14 dates")
+		}
+	}
+	if r.ReturnDate != nil {
+		if err := checkDate("return_date", *r.ReturnDate); err != nil {
+			return err
+		}
+		if *r.ReturnDate < r.Date {
+			return invalid("return_date", "return_date precedes date")
+		}
 	}
 	if r.Limit != nil && *r.Limit < 0 {
 		return invalid("limit", "limit must be nonnegative")
@@ -200,7 +225,26 @@ func (r Request) Queries() []gf.TFS {
 		leg.EmissionsFlags = []uint32{1}
 	}
 	q.Legs = []gf.FlightLeg{leg}
-	return []gf.TFS{q}
+	if r.ReturnDate != nil {
+		q.TripType = new(gf.TripRoundTrip)
+		back := leg
+		back.Origin, back.Destination = leg.Destination, leg.Origin
+		back.DepartureDate = r.ReturnDate
+		back.DepartureStartHour, back.DepartureEndHourInclusive = nil, nil
+		back.ArrivalStartHour, back.ArrivalEndHourInclusive = nil, nil
+		q.Legs = append(q.Legs, back)
+	}
+	queries := []gf.TFS{q}
+	if r.DateEnd != nil {
+		d, _ := time.Parse(time.DateOnly, r.Date)
+		for *leg.DepartureDate < *r.DateEnd {
+			d = d.AddDate(0, 0, 1)
+			leg.DepartureDate = new(d.Format(time.DateOnly))
+			q.Legs = []gf.FlightLeg{leg}
+			queries = append(queries, q)
+		}
+	}
+	return queries
 }
 
 func checkDate(field, date string) *Error {

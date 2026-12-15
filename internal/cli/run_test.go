@@ -33,24 +33,24 @@ func TestParseSingleDateSearch(t *testing.T) {
 	}
 }
 
-func TestParseRejectsMultipleLegFlags(t *testing.T) {
-	for _, flag := range []string{"-return", "-leg"} {
-		t.Run(flag, func(t *testing.T) {
-			args := []string{"-from", "LAX", "-to", "MEX", "-date", day(5), flag, "2026-12-01"}
-			_, _, err := Parse(args, io.Discard)
-			if err == nil || !strings.Contains(err.Error(), "flag provided but not defined") {
-				t.Fatalf("expected an unsupported flag error, got %v", err)
-			}
-		})
+func TestRoundTrip(t *testing.T) {
+	r, _, err := Parse(strings.Fields("-from LAX -to NYC -date "+day(2)+" -return "+day(5)+" -max-stops 0 -earliest-arrival-hour 8 -airlines aa"), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := r.Queries()[0]
+	back := q.Legs[1]
+	if *q.TripType != gf.TripRoundTrip || back.ArrivalStartHour != nil || *q.Legs[0].ArrivalStartHour != 8 || *back.Origin.EntityID != "NYC" || *back.Destination.EntityID != "LAX" || *back.DepartureDate != day(5) || *back.MaxStops != 0 || back.IncludeAirlines[0] != "AA" {
+		t.Fatal(q)
 	}
 }
 
-func TestHelpOnlyAdvertisesSingleDateSearch(t *testing.T) {
+func TestHelp(t *testing.T) {
 	var output bytes.Buffer
 	if code := Run([]string{"-help"}, nil, io.Discard, &output); code != 0 {
 		t.Fatal(code)
 	}
-	for _, removed := range []string{"-return", "-leg", "multi-city"} {
+	for _, removed := range []string{"-tfu", "-leg", "multi-city"} {
 		if strings.Contains(output.String(), removed) {
 			t.Fatalf("help still advertises %q", removed)
 		}
@@ -65,7 +65,7 @@ func TestErrors(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ args, field string }{
-		{"-date " + day(-2), "date"}, {"-date " + day(332), "date"}, {"-date bad", "date"}, {"-adults 0", "adults"}, {"-children 9", "children"}, {"-infants-on-lap 2", "infants_on_lap"}, {"-infants-in-seat -1", "infants_in_seat"}, {"-from 123", "from"}, {"-to lax", "to"}, {"-currency 123", "currency"}, {"-cabin bad", "cabin"}, {"-max-stops 3", "max_stops"}, {"-limit -1", "limit"}, {"-sort none", "sort"}, {"-earliest-departure-hour 12 -latest-departure-hour 1", "latest_departure_hour"}, {"-latest-arrival-hour 24", "latest_arrival_hour"}, {"-max-price x", "max_price"}, {"-airlines aa -exclude-airlines AA", "exclude_airlines"}, {"-connections ABC -exclude-connections abc", "exclude_connections"}, {"-tfu x", "tfu"},
+		{"-date " + day(-2), "date"}, {"-date " + day(332), "date"}, {"-date bad", "date"}, {"-adults 0", "adults"}, {"-children 9", "children"}, {"-infants-on-lap 2", "infants_on_lap"}, {"-infants-in-seat -1", "infants_in_seat"}, {"-from 123", "from"}, {"-to lax", "to"}, {"-currency 123", "currency"}, {"-cabin bad", "cabin"}, {"-max-stops 3", "max_stops"}, {"-limit -1", "limit"}, {"-sort none", "sort"}, {"-earliest-departure-hour 12 -latest-departure-hour 1", "latest_departure_hour"}, {"-latest-arrival-hour 24", "latest_arrival_hour"}, {"-max-price x", "max_price"}, {"-airlines aa -exclude-airlines AA", "exclude_airlines"}, {"-connections ABC -exclude-connections abc", "exclude_connections"}, {"-tfu x", "tfu"}, {"-date-end " + day(15), "date_end"}, {"-date-end " + day(2) + " -return " + day(3), "date_end"}, {"-return " + day(0), "return_date"}, {"-date-end " + day(0), "date_end"},
 	} {
 		var out, stderr bytes.Buffer
 		args := strings.Fields("-from LAX -to MEX -date " + day(1) + " " + tc.args + " -output json")

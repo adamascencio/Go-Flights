@@ -8,7 +8,6 @@ import (
 	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 	"io"
 	"strings"
-	"time"
 )
 
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -18,8 +17,15 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if err == nil {
 		var res response
-		res, err = search(context.Background(), req, gf.NewClient(o.URL))
+		res, err = search(context.Background(), req, fetchDate(gf.NewClient(o.URL)))
 		if err == nil {
+			if o.Output == "table" {
+				for _, s := range res.ByDate {
+					if s.Error != nil {
+						fmt.Fprintln(stderr, s.Date, s.Error)
+					}
+				}
+			}
 			err = printResults(stdout, res, o)
 		}
 	}
@@ -55,25 +61,4 @@ func wantsJSON(args []string) bool {
 		}
 	}
 	return false
-}
-
-func search(ctx context.Context, r Request, c *gf.Client) (response, error) {
-	q := r.Queries()[0]
-	res := response{Version: schemaVersion, Query: query{r, "one_way"}}
-	u, err := gf.BuildURL(q, c.Options)
-	if err != nil {
-		return res, err
-	}
-	res.SearchURL = u.String()
-	body, err := c.Fetch(ctx, q)
-	if err != nil {
-		return res, err
-	}
-	flights, err := gf.ParseResults(body, r.Date, *r.Currency)
-	if err != nil {
-		return res, err
-	}
-	res.Meta = metadata{Attempts: 1, FetchedAt: time.Now().UTC()}
-	res.finish(flights)
-	return res, nil
 }
