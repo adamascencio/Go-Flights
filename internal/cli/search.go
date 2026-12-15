@@ -3,11 +3,11 @@ package cli
 import (
 	"context"
 	"fmt"
-	"github.com/adamascencio/Go-Flights/internal/cache"
 	"math/rand/v2"
 	"sync"
 	"time"
 
+	"github.com/adamascencio/Go-Flights/internal/cache"
 	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
@@ -18,12 +18,14 @@ type summary struct {
 	SearchURL string `json:"search_url,omitempty"`
 	Error     *Error `json:"error,omitempty"`
 }
+
 type dayResult struct {
 	url     string
 	flights []gf.FlightResult
 	meta    metadata
 	err     error
 }
+
 type fetchFunc func(context.Context, gf.TFS) dayResult
 
 func fetchDate(c *gf.Client, store cache.Store, refresh bool, firstDate string) fetchFunc {

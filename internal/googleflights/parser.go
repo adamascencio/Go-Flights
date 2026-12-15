@@ -26,6 +26,7 @@ type AirportTime struct {
 	AirportName string `json:"airport_name"`
 	LocalTime   string `json:"local_time"`
 }
+
 type Layover struct {
 	Minutes     int    `json:"minutes"`
 	AirportName string `json:"airport_name"`
@@ -33,9 +34,14 @@ type Layover struct {
 }
 
 var (
-	summaryRE  = regexp.MustCompile(`^From ([0-9,]+) [^.]+?( round trip total)?\.\s*(.*?)(?:Nonstop|[0-9]+ stops?) flights? with (.+?)\. Leaves (.+?) at (\d{1,2}:\d{2} [AP]M) on (.+?) and arrives at (.+?) at (\d{1,2}:\d{2} [AP]M) on (.+?)\. Total duration (.+?)\.(.*)$`)
+	summaryRE = regexp.MustCompile(
+		`^From ([0-9,]+) [^.]+?( round trip total)?\.\s*(.*?)(?:Nonstop|[0-9]+ stops?) flights? with (.+?)\. ` +
+			`Leaves (.+?) at (\d{1,2}:\d{2} [AP]M) on (.+?) ` +
+			`and arrives at (.+?) at (\d{1,2}:\d{2} [AP]M) on (.+?)\. ` +
+			`Total duration (.+?)\.(.*)$`)
 	carriersRE = regexp.MustCompile(`,? and |, `)
-	layoverRE  = regexp.MustCompile(`^Layover \(\d+ of \d+\) is an? (.+?) layover at (.+?)\.( Layover| [0-9]|$)`)
+	// Keep the next layover or baggage note separate from names such as St. Louis.
+	layoverRE = regexp.MustCompile(`^Layover \(\d+ of \d+\) is an? (.+?) layover at (.+?)\.( Layover| [0-9]|$)`)
 )
 
 func minutes(s string) (int, error) {
@@ -60,7 +66,7 @@ func localTime(search time.Time, date, clock string) (string, error) {
 }
 
 func notes(s string) []string {
-	var out = []string{}
+	out := []string{}
 	for _, part := range strings.SplitAfter(s, ".") {
 		if part = strings.TrimSpace(part); part != "" {
 			out = append(out, part)

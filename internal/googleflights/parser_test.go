@@ -12,7 +12,13 @@ func TestPages(t *testing.T) {
 		n          int
 		err        error
 	}{
-		{"USD", "USD", 2, nil}, {"EUR", "EUR", 1, nil}, {"metro", "USD", 2, nil}, {"round", "USD", 2, nil}, {"empty", "USD", 0, nil}, {"blocked", "USD", 0, ErrBlocked}, {"home", "USD", 0, ErrRouteNotFound},
+		{"USD", "USD", 2, nil},
+		{"EUR", "EUR", 1, nil},
+		{"metro", "USD", 2, nil},
+		{"round", "USD", 2, nil},
+		{"empty", "USD", 0, nil},
+		{"blocked", "USD", 0, ErrBlocked},
+		{"home", "USD", 0, ErrRouteNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, e := os.ReadFile("testdata/" + tc.name + ".html")
@@ -44,6 +50,7 @@ func TestPages(t *testing.T) {
 		}
 	}
 }
+
 func TestYearAndLayovers(t *testing.T) {
 	b, _ := os.ReadFile("testdata/EUR.html")
 	s := strings.Replace(string(b), "January 20", "December 31", 1)

@@ -20,6 +20,7 @@ type Store struct {
 	dir, version string
 	ttl          time.Duration
 }
+
 type Entry struct {
 	FetchedAt time.Time         `json:"fetched_at"`
 	Results   []gf.FlightResult `json:"results"`

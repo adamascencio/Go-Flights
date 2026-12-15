@@ -65,7 +65,42 @@ func TestErrors(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ args, field string }{
-		{"-date " + day(-2), "date"}, {"-date " + day(332), "date"}, {"-date bad", "date"}, {"-adults 0", "adults"}, {"-children 9", "children"}, {"-infants-on-lap 2", "infants_on_lap"}, {"-infants-in-seat -1", "infants_in_seat"}, {"-from 123", "from"}, {"-to lax", "to"}, {"-currency 123", "currency"}, {"-cabin bad", "cabin"}, {"-max-stops 3", "max_stops"}, {"-limit -1", "limit"}, {"-sort none", "sort"}, {"-earliest-departure-hour 12 -latest-departure-hour 1", "latest_departure_hour"}, {"-latest-arrival-hour 24", "latest_arrival_hour"}, {"-max-price x", "max_price"}, {"-airlines aa -exclude-airlines AA", "exclude_airlines"}, {"-connections ABC -exclude-connections abc", "exclude_connections"}, {"-tfu x", "tfu"}, {"-date-end " + day(15), "date_end"}, {"-date-end " + day(2) + " -return " + day(3), "date_end"}, {"-return " + day(0), "return_date"}, {"-date-end " + day(0), "date_end"},
+		{"-date " + day(-2), "date"},
+		{"-date " + day(332), "date"},
+		{"-date bad", "date"},
+		{"-adults 0", "adults"},
+		{"-children 9", "children"},
+		{"-infants-on-lap 2", "infants_on_lap"},
+		{"-infants-in-seat -1", "infants_in_seat"},
+		{"-from 123", "from"},
+		{"-to lax", "to"},
+		{"-currency 123", "currency"},
+		{"-cabin bad", "cabin"},
+		{"-max-stops 3", "max_stops"},
+		{"-limit -1", "limit"},
+		{"-sort none", "sort"},
+		{"-earliest-departure-hour 12 -latest-departure-hour 1", "latest_departure_hour"},
+		{"-latest-arrival-hour 24", "latest_arrival_hour"},
+		{"-max-price x", "max_price"},
+		{"-airlines aa -exclude-airlines AA", "exclude_airlines"},
+		{"-connections ABC -exclude-connections abc", "exclude_connections"},
+		{"-tfu x", "tfu"},
+		{"-cache-ttl 241h", "cache_ttl"},
+		{"-timeout 0s", "timeout"},
+		{"-max-layover -2", "max_layover_minutes"},
+		{"-max-duration 4294967296", "max_duration_minutes"},
+		{"-earliest-arrival-hour 20 -latest-arrival-hour 3", "latest_arrival_hour"},
+		{"-nonstop -max-stops 2", "max_stops"},
+		{"-region=", "region"},
+		{"-language=", "language"},
+		{"-airlines AA,XXX", "airlines"},
+		{"-connections YY", "connections"},
+		{"-adults -1", "adults"},
+		{"-max-price -2", "max_price"},
+		{"-date-end " + day(15), "date_end"},
+		{"-date-end " + day(2) + " -return " + day(3), "date_end"},
+		{"-return " + day(0), "return_date"},
+		{"-date-end " + day(0), "date_end"},
 	} {
 		var out, stderr bytes.Buffer
 		args := strings.Fields("-from LAX -to MEX -date " + day(1) + " " + tc.args + " -output json")
@@ -77,5 +112,17 @@ func TestErrors(t *testing.T) {
 		if status != 2 || stderr.Len() != 0 || json.Unmarshal(out.Bytes(), &v) != nil || v.Version != "1" || v.Error.Code != "invalid_argument" || v.Error.Field != tc.field {
 			t.Errorf("%s: %d %s %s", tc.args, status, out.String(), stderr.String())
 		}
+	}
+}
+
+func TestDeadlineAndTableErrors(t *testing.T) {
+	var out, stderr bytes.Buffer
+	args := []string{"-output", "json", "-from", "LAX", "-to", "MEX", "-date", day(2), "-no-cache", "-timeout", "1ns"}
+	if code := Run(args, nil, &out, &stderr); code != 5 || !strings.Contains(out.String(), `"code":"upstream_error"`) || stderr.Len() != 0 {
+		t.Fatal(code, out.String(), stderr.String())
+	}
+	out.Reset()
+	if code := Run([]string{"-from", "x"}, nil, &out, &stderr); code != 2 || out.Len() != 0 || !strings.Contains(stderr.String(), "from") {
+		t.Fatal(code, out.String(), stderr.String())
 	}
 }

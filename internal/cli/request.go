@@ -2,11 +2,12 @@ package cli
 
 import (
 	"fmt"
-	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 	"math"
 	"slices"
 	"strings"
 	"time"
+
+	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
 type Request struct {
@@ -213,13 +214,20 @@ func (r Request) Queries() []gf.TFS {
 	q.MaxPriceAmount = uintFilter(r.MaxPrice)
 	q.HideSeparateSelfTransferTickets = r.HideSeparateTickets
 	leg := gf.FlightLeg{
-		DepartureDate: &r.Date,
-		Origin:        &gf.Place{EntityType: new(uint32(1)), EntityID: &r.From},
-		Destination:   &gf.Place{EntityType: new(uint32(1)), EntityID: &r.To},
-		MaxStops:      uintFilter(r.MaxStops), MaxDurationMinutes: uintFilter(r.MaxDurationMinutes), MaxLayoverMinutes: uintFilter(r.MaxLayoverMinutes),
-		IncludeAirlines: r.Airlines, ExcludeAirlines: r.ExcludeAirlines, IncludeConnectionAirports: r.Connections, ExcludeConnectionAirports: r.ExcludeConnections,
-		DepartureStartHour: uintFilter(r.EarliestDepartureHour), DepartureEndHourInclusive: uintFilter(r.LatestDepartureHour),
-		ArrivalStartHour: uintFilter(r.EarliestArrivalHour), ArrivalEndHourInclusive: uintFilter(r.LatestArrivalHour),
+		DepartureDate:             &r.Date,
+		Origin:                    &gf.Place{EntityType: new(uint32(1)), EntityID: &r.From},
+		Destination:               &gf.Place{EntityType: new(uint32(1)), EntityID: &r.To},
+		MaxStops:                  uintFilter(r.MaxStops),
+		MaxDurationMinutes:        uintFilter(r.MaxDurationMinutes),
+		MaxLayoverMinutes:         uintFilter(r.MaxLayoverMinutes),
+		IncludeAirlines:           r.Airlines,
+		ExcludeAirlines:           r.ExcludeAirlines,
+		IncludeConnectionAirports: r.Connections,
+		ExcludeConnectionAirports: r.ExcludeConnections,
+		DepartureStartHour:        uintFilter(r.EarliestDepartureHour),
+		DepartureEndHourInclusive: uintFilter(r.LatestDepartureHour),
+		ArrivalStartHour:          uintFilter(r.EarliestArrivalHour),
+		ArrivalEndHourInclusive:   uintFilter(r.LatestArrivalHour),
 	}
 	if r.LessEmissions != nil && *r.LessEmissions {
 		leg.EmissionsFlags = []uint32{1}

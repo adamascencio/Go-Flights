@@ -3,14 +3,15 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/adamascencio/Go-Flights/internal/cache"
-	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/adamascencio/Go-Flights/internal/cache"
+	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
 func TestRefresh(t *testing.T) {
@@ -51,6 +52,7 @@ func TestRefresh(t *testing.T) {
 		t.Fatal(calls.Load())
 	}
 }
+
 func TestLive(t *testing.T) {
 	if os.Getenv("GO_FLIGHTS_LIVE") != "1" {
 		t.Skip("opt in with GO_FLIGHTS_LIVE=1")

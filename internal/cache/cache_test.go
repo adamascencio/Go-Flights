@@ -1,10 +1,11 @@
 package cache
 
 import (
-	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 	"os"
 	"testing"
 	"time"
+
+	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
 func TestStore(t *testing.T) {

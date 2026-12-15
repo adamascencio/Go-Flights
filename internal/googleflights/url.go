@@ -14,6 +14,7 @@ type URLOptions struct {
 func BuildURL(query TFS, options URLOptions) (*url.URL, error) {
 	return buildURL(baseURL, query, options)
 }
+
 func buildURL(base string, query TFS, options URLOptions) (*url.URL, error) {
 	u, err := url.Parse(base + "/search")
 	if err != nil {

@@ -3,8 +3,9 @@ package cli
 import (
 	"context"
 	"errors"
-	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 	"testing"
+
+	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
 func TestRange(t *testing.T) {

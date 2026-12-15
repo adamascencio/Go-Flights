@@ -22,7 +22,8 @@ type Client struct {
 }
 
 func NewClient(options URLOptions) *Client {
-	return &Client{BaseURL: baseURL,
+	return &Client{
+		BaseURL:    baseURL,
 		HTTPClient: &http.Client{Timeout: 20 * time.Second},
 		Options:    options,
 	}

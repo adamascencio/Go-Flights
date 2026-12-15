@@ -3,11 +3,12 @@ package cli
 import (
 	"flag"
 	"fmt"
-	"github.com/adamascencio/Go-Flights/internal/cache"
-	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 	"io"
 	"strings"
 	"time"
+
+	"github.com/adamascencio/Go-Flights/internal/cache"
+	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
 // Options contains URL settings, local result sorting, and output formatting.
@@ -15,16 +16,20 @@ type Options struct {
 	URL               gf.URLOptions
 	Timeout, CacheTTL time.Duration
 	NoCache           bool
-
-	Output string
-	Pretty bool
+	Output            string
+	Pretty            bool
 }
 
-// Parse validates flags and builds TFS and the separate URL options.
+// Parse validates a flag-based search.
 // Optional filters retain presence, including explicitly supplied zero values.
 func Parse(args []string, output io.Writer) (Request, Options, error) {
+	return parse(args, nil, output)
+}
+
+func parse(args []string, stdin io.Reader, output io.Writer) (Request, Options, error) {
 	fs := flag.NewFlagSet("go-flights", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	jsonInput := fs.Bool("json-input", false, "read one request object from stdin and emit JSON")
 	from := fs.String("from", "", "origin airport or metro IATA code (required)")
 	to := fs.String("to", "", "destination airport or metro IATA code (required)")
 	date := fs.String("date", "", "departure date (YYYY-MM-DD)")
@@ -40,8 +45,8 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 	maxPrice := fs.Int("max-price", -1, "maximum price in selected currency; -1 means unrestricted")
 	airlines := fs.String("airlines", "", "comma-separated included airline IATA codes")
 	excludeAirlines := fs.String("exclude-airlines", "", "comma-separated excluded airline IATA codes")
-	connections := fs.String("connections", "", "comma-separated included connection airport or metro IATA codes")
-	excludeConnections := fs.String("exclude-connections", "", "comma-separated excluded connection airport or metro IATA codes")
+	connections := fs.String("connections", "", "comma-separated included connection airport IATA codes")
+	excludeConnections := fs.String("exclude-connections", "", "comma-separated excluded connection airport IATA codes")
 	duration := fs.Int("max-duration", -1, "maximum leg duration in minutes; -1 means unrestricted")
 	layover := fs.Int("max-layover", -1, "maximum layover duration in minutes; -1 means unrestricted")
 	departureStart := fs.Int("departure-start-hour", -1, "earliest departure hour (0-23)")
@@ -72,9 +77,16 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 			fs.PrintDefaults()
 			return Request{}, Options{}, err
 		}
-		return Request{}, Options{}, invalid(flagField(err), "%v", err)
+		return Request{}, Options{Pretty: *pretty}, invalid(flagField(err), "%v", err)
 	}
-	o := Options{Timeout: *timeout, CacheTTL: *ttl, NoCache: *noCache, Pretty: *pretty, Output: *outputFormat, URL: gf.URLOptions{Language: strings.TrimSpace(*language), Region: strings.ToLower(strings.TrimSpace(*region))}}
+	o := Options{
+		Timeout: *timeout, CacheTTL: *ttl, NoCache: *noCache,
+		Pretty: *pretty, Output: *outputFormat,
+		URL: gf.URLOptions{Language: strings.TrimSpace(*language), Region: strings.ToLower(strings.TrimSpace(*region))},
+	}
+	if *jsonInput {
+		o.Output = "json"
+	}
 	var r Request
 	if fs.NArg() > 0 {
 		return r, o, invalid("args", "unexpected positional arguments: %s", strings.Join(fs.Args(), " "))
@@ -96,51 +108,80 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 	if *ttl < 0 || *ttl > cache.MaxAge {
 		return r, o, invalid("cache_ttl", "cache TTL must be between 0 and 240h")
 	}
-	list := func(name string, v *string) []string {
-		if !visited[name] {
-			return nil
+	if *jsonInput {
+		var conflict string
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "json-input", "output", "language", "region", "pretty", "cache-ttl", "timeout", "no-cache":
+			default:
+				conflict = f.Name
+			}
+		})
+		if conflict != "" {
+			return r, o, invalid("json_input", "put -%s in the JSON request instead of mixing search flags with -json-input", conflict)
 		}
-		return strings.Split(*v, ",")
-	}
-	optional := func(v *int) *int {
-		if *v == -1 {
-			return nil
+		if err := readRequest(stdin, &r); err != nil {
+			return r, o, err
 		}
-		return v
-	}
-	r = Request{From: *from, To: *to, Date: *date, Adults: adults, Cabin: cabin, Currency: currency,
-		MaxStops: optional(stops), MaxPrice: optional(maxPrice), MaxDurationMinutes: optional(duration), MaxLayoverMinutes: optional(layover),
-		EarliestDepartureHour: optional(departureStart), LatestDepartureHour: optional(departureEnd), EarliestArrivalHour: optional(arrivalStart), LatestArrivalHour: optional(arrivalEnd),
-		Airlines: list("airlines", airlines), ExcludeAirlines: list("exclude-airlines", excludeAirlines), Connections: list("connections", connections), ExcludeConnections: list("exclude-connections", excludeConnections), Sort: list("sort", sortBy)}
-	if visited["date-end"] {
-		r.DateEnd = end
-	}
-	if visited["return"] {
-		r.ReturnDate = ret
-	}
-	if visited["limit"] {
-		r.Limit = limit
-	}
-	if visited["children"] {
-		r.Children = children
-	}
-	if visited["infants-on-lap"] {
-		r.InfantsOnLap = lapInfants
-	}
-	if visited["infants-in-seat"] {
-		r.InfantsInSeat = seatInfants
-	}
-	if visited["less-emissions"] {
-		r.LessEmissions = emissions
-	}
-	if visited["hide-separate-tickets"] {
-		r.HideSeparateTickets = hideSeparate
-	}
-	if *nonstop {
-		if *stops != -1 && *stops != 0 {
-			return r, o, invalid("max_stops", "-nonstop conflicts with -max-stops")
+	} else {
+		list := func(name string, v *string) []string {
+			if !visited[name] {
+				return nil
+			}
+			return strings.Split(*v, ",")
 		}
-		r.MaxStops = new(0)
+		optional := func(v *int) *int {
+			if *v == -1 {
+				return nil
+			}
+			return v
+		}
+		r = Request{
+			From: *from, To: *to, Date: *date, Adults: adults, Cabin: cabin, Currency: currency,
+			MaxStops:              optional(stops),
+			MaxPrice:              optional(maxPrice),
+			MaxDurationMinutes:    optional(duration),
+			MaxLayoverMinutes:     optional(layover),
+			EarliestDepartureHour: optional(departureStart),
+			LatestDepartureHour:   optional(departureEnd),
+			EarliestArrivalHour:   optional(arrivalStart),
+			LatestArrivalHour:     optional(arrivalEnd),
+			Airlines:              list("airlines", airlines),
+			ExcludeAirlines:       list("exclude-airlines", excludeAirlines),
+			Connections:           list("connections", connections),
+			ExcludeConnections:    list("exclude-connections", excludeConnections),
+			Sort:                  list("sort", sortBy),
+		}
+		if visited["date-end"] {
+			r.DateEnd = end
+		}
+		if visited["return"] {
+			r.ReturnDate = ret
+		}
+		if visited["limit"] {
+			r.Limit = limit
+		}
+		if visited["children"] {
+			r.Children = children
+		}
+		if visited["infants-on-lap"] {
+			r.InfantsOnLap = lapInfants
+		}
+		if visited["infants-in-seat"] {
+			r.InfantsInSeat = seatInfants
+		}
+		if visited["less-emissions"] {
+			r.LessEmissions = emissions
+		}
+		if visited["hide-separate-tickets"] {
+			r.HideSeparateTickets = hideSeparate
+		}
+		if *nonstop {
+			if *stops != -1 && *stops != 0 {
+				return r, o, invalid("max_stops", "-nonstop conflicts with -max-stops")
+			}
+			r.MaxStops = new(0)
+		}
 	}
 	if err := r.Validate(); err != nil {
 		return r, o, err
@@ -152,7 +193,22 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 func flagField(err error) string {
 	for _, word := range strings.Fields(err.Error()) {
 		if strings.HasPrefix(word, "-") {
-			return strings.ReplaceAll(strings.Trim(word, "-:"), "-", "_")
+			name := strings.Trim(word, "-:")
+			switch name {
+			case "return":
+				return "return_date"
+			case "max-duration", "max-layover":
+				name += "-minutes"
+			case "departure-start-hour":
+				return "earliest_departure_hour"
+			case "departure-end-hour":
+				return "latest_departure_hour"
+			case "arrival-start-hour":
+				return "earliest_arrival_hour"
+			case "arrival-end-hour":
+				return "latest_arrival_hour"
+			}
+			return strings.ReplaceAll(name, "-", "_")
 		}
 	}
 	return "args"

@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+
 	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
@@ -38,6 +39,7 @@ func classify(err error) *Error {
 	}
 	return e
 }
+
 func (e *Error) exit() int {
 	switch e.Code {
 	case "invalid_argument":

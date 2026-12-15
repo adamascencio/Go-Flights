@@ -5,21 +5,21 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"github.com/adamascencio/Go-Flights/internal/cache"
-	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 	"io"
 	"strings"
 	"time"
+
+	"github.com/adamascencio/Go-Flights/internal/cache"
+	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 )
 
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var res response
-	req, o, err := Parse(args, stderr)
+	req, o, err := parse(args, stdin, stderr)
 	if err == flag.ErrHelp {
 		return 0
 	}
 	if err == nil {
-
 		if o.Timeout == 0 {
 			o.Timeout = 30 * time.Second
 			if req.DateEnd != nil {
@@ -45,7 +45,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	}
 	e := classify(err)
-	if o.Output == "json" || wantsJSON(args) {
+	if o.Output == "json" || (o.Output == "" && wantsJSON(args)) {
 		envelope := struct {
 			Version string    `json:"schema_version"`
 			ByDate  []summary `json:"by_date,omitempty"`
@@ -64,8 +64,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // Flag parsing may stop before it reaches the output selector.
 func wantsJSON(args []string) bool {
 	for i, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			continue
+		}
 		switch strings.TrimLeft(arg, "-") {
-		case "output=json":
+		case "output=json", "json-input", "json-input=true", "json-input=1":
 			return true
 		case "output":
 			if i+1 < len(args) && args[i+1] == "json" {

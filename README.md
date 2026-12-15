@@ -76,3 +76,11 @@ Use `.grok/skills/` instead for a single project.
 ## Tests
 
 Run `go test ./...` offline or `GO_FLIGHTS_LIVE=1 go test ./...` to include a real Google Flights request.
+
+## JSON input
+
+With `-json-input`, send one [Request](internal/cli/request.go) object on stdin. Output is always JSON. Unknown fields, wrong types, extra objects and mixing search flags with the object produce exit 2. Formatting, localization, timeout and cache flags remain available. Use arrays for lists and omit unused filters.
+
+```sh
+echo '{"from":"LAX","to":"MEX","date":"2027-01-20","max_stops":0,"sort":["price"],"limit":3}' | ./go-flights -json-input
+```
