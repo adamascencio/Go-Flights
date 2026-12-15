@@ -27,7 +27,6 @@ Run `go run . -help` for all flags. Flags must come before any positional argume
 | `-less-emissions` | Enable the emissions filter |
 | `-hide-separate-tickets` | Hide separate and self-transfer tickets |
 | `-language`, `-region`, `-currency` | URL localization; defaults to `en`, `us`, `USD` |
-| `-tfu` | Optional already-encoded UI-state payload |
 
 Without `-sort`, results keep Google’s order. Time sorting uses local dates and times, including next-day arrivals. Layover sorting sums all connection durations; nonstop flights count as zero. Use `-sort layover-duration,price` to sort by total layover duration first, then by price when layover totals match. Add more fields to break further ties. Flights equal on all selected fields retain their original order.
 

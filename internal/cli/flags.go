@@ -1,0 +1,132 @@
+package cli
+
+import (
+	"flag"
+	"fmt"
+	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
+	"io"
+	"strings"
+)
+
+// Options contains URL settings, local result sorting, and output formatting.
+type Options struct {
+	URL gf.URLOptions
+
+	Output string
+}
+
+// Parse validates flags and builds TFS and the separate URL options.
+// Optional filters retain presence, including explicitly supplied zero values.
+func Parse(args []string, output io.Writer) (Request, Options, error) {
+	fs := flag.NewFlagSet("go-flights", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	from := fs.String("from", "", "origin airport IATA code (required)")
+	to := fs.String("to", "", "destination airport IATA code (required)")
+	date := fs.String("date", "", "departure date (YYYY-MM-DD)")
+	adults := fs.Int("adults", 1, "adult passengers")
+	children := fs.Int("children", 0, "child passengers")
+	lapInfants := fs.Int("infants-on-lap", 0, "infants traveling on an adult's lap")
+	seatInfants := fs.Int("infants-in-seat", 0, "infants occupying their own seat")
+	cabin := fs.String("cabin", "economy", "economy, premium-economy, business, or first")
+	nonstop := fs.Bool("nonstop", false, "nonstop flights only; conflicts with positive -max-stops")
+	stops := fs.Int("max-stops", -1, "maximum stops (0-2); -1 means unrestricted")
+	maxPrice := fs.Int("max-price", -1, "maximum price in selected currency; -1 means unrestricted")
+	airlines := fs.String("airlines", "", "comma-separated included airline IATA codes")
+	excludeAirlines := fs.String("exclude-airlines", "", "comma-separated excluded airline IATA codes")
+	connections := fs.String("connections", "", "comma-separated included connection airport IATA codes")
+	excludeConnections := fs.String("exclude-connections", "", "comma-separated excluded connection airport IATA codes")
+	duration := fs.Int("max-duration", -1, "maximum leg duration in minutes; -1 means unrestricted")
+	layover := fs.Int("max-layover", -1, "maximum layover duration in minutes; -1 means unrestricted")
+	departureStart := fs.Int("departure-start-hour", -1, "earliest departure hour (0-23)")
+	departureEnd := fs.Int("departure-end-hour", -1, "last included departure hour (0-23); 19 includes the 19:00 hour")
+	arrivalStart := fs.Int("arrival-start-hour", -1, "earliest arrival hour (0-23)")
+	arrivalEnd := fs.Int("arrival-end-hour", -1, "last included arrival hour (0-23)")
+	emissions := fs.Bool("less-emissions", false, "enable the less-emissions filter")
+	hideSeparate := fs.Bool("hide-separate-tickets", false, "hide separate and self-transfer tickets")
+	language := fs.String("language", "en", "display language (hl)")
+	region := fs.String("region", "us", "display region (gl)")
+	currency := fs.String("currency", "USD", "three-letter display currency (curr)")
+	sortBy := fs.String("sort", "", "comma-separated ascending sort fields in priority order: departure-time, arrival-time, price, layover-duration; default: Google order")
+	outputFormat := fs.String("output", "table", "result output format: json or table")
+	fs.IntVar(departureStart, "earliest-departure-hour", -1, "first included departure hour (0-23)")
+	fs.IntVar(departureEnd, "latest-departure-hour", -1, "last included departure hour (0-23)")
+	fs.IntVar(arrivalStart, "earliest-arrival-hour", -1, "first included arrival hour (0-23)")
+	fs.IntVar(arrivalEnd, "latest-arrival-hour", -1, "last included arrival hour (0-23)")
+	fs.Usage = func() {}
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			fmt.Fprintln(output, "Usage: go-flights -from LAX -to MEX -date YYYY-MM-DD [options]")
+			fs.SetOutput(output)
+			fs.PrintDefaults()
+			return Request{}, Options{}, err
+		}
+		return Request{}, Options{}, invalid(flagField(err), "%v", err)
+	}
+	o := Options{Output: *outputFormat, URL: gf.URLOptions{Language: strings.TrimSpace(*language), Region: strings.ToLower(strings.TrimSpace(*region))}}
+	var r Request
+	if fs.NArg() > 0 {
+		return r, o, invalid("args", "unexpected positional arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if o.Output != "json" && o.Output != "table" {
+		return r, o, invalid("output", "invalid -output %q, use json or table", o.Output)
+	}
+	if o.URL.Language == "" {
+		return r, o, invalid("language", "language must not be empty")
+	}
+	if o.URL.Region == "" {
+		return r, o, invalid("region", "region must not be empty")
+	}
+	visited := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { visited[f.Name] = true })
+	list := func(name string, v *string) []string {
+		if !visited[name] {
+			return nil
+		}
+		return strings.Split(*v, ",")
+	}
+	optional := func(v *int) *int {
+		if *v == -1 {
+			return nil
+		}
+		return v
+	}
+	r = Request{From: *from, To: *to, Date: *date, Adults: adults, Cabin: cabin, Currency: currency,
+		MaxStops: optional(stops), MaxPrice: optional(maxPrice), MaxDurationMinutes: optional(duration), MaxLayoverMinutes: optional(layover),
+		EarliestDepartureHour: optional(departureStart), LatestDepartureHour: optional(departureEnd), EarliestArrivalHour: optional(arrivalStart), LatestArrivalHour: optional(arrivalEnd),
+		Airlines: list("airlines", airlines), ExcludeAirlines: list("exclude-airlines", excludeAirlines), Connections: list("connections", connections), ExcludeConnections: list("exclude-connections", excludeConnections), Sort: list("sort", sortBy)}
+	if visited["children"] {
+		r.Children = children
+	}
+	if visited["infants-on-lap"] {
+		r.InfantsOnLap = lapInfants
+	}
+	if visited["infants-in-seat"] {
+		r.InfantsInSeat = seatInfants
+	}
+	if visited["less-emissions"] {
+		r.LessEmissions = emissions
+	}
+	if visited["hide-separate-tickets"] {
+		r.HideSeparateTickets = hideSeparate
+	}
+	if *nonstop {
+		if *stops != -1 && *stops != 0 {
+			return r, o, invalid("max_stops", "-nonstop conflicts with -max-stops")
+		}
+		r.MaxStops = new(0)
+	}
+	if err := r.Validate(); err != nil {
+		return r, o, err
+	}
+	o.URL.Currency = *r.Currency
+	return r, o, nil
+}
+
+func flagField(err error) string {
+	for _, word := range strings.Fields(err.Error()) {
+		if strings.HasPrefix(word, "-") {
+			return strings.ReplaceAll(strings.TrimLeft(word, "-"), "-", "_")
+		}
+	}
+	return "args"
+}

@@ -10,10 +10,11 @@ import (
 )
 
 func TestParseSingleDateSearch(t *testing.T) {
-	query, _, err := Parse([]string{"-from", "lax", "-to", "mex", "-date", "2026-11-10", "-nonstop"}, io.Discard)
+	request, _, err := Parse([]string{"-from", "lax", "-to", "mex", "-date", "2026-11-10", "-nonstop"}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
+	query := request.Queries()[0]
 	if query.TripType == nil || *query.TripType != gf.TripOneWay {
 		t.Fatal("expected a one-way search")
 	}
