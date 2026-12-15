@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"github.com/adamascencio/Go-Flights/internal/cache"
 	"math/rand/v2"
 	"sync"
 	"time"
@@ -25,21 +26,33 @@ type dayResult struct {
 }
 type fetchFunc func(context.Context, gf.TFS) dayResult
 
-func fetchDate(c *gf.Client) fetchFunc {
+func fetchDate(c *gf.Client, store cache.Store, refresh bool, firstDate string) fetchFunc {
 	return func(ctx context.Context, q gf.TFS) dayResult {
-		u, err := gf.BuildURL(q, c.Options)
+		url, err := c.URL(q)
 		if err != nil {
 			return dayResult{err: err}
 		}
-		d := dayResult{url: u.String()}
-		d.meta.Attempts = 1
-		body, err := c.Fetch(ctx, q)
-		if err != nil {
-			d.err = err
-			return d
+		d := dayResult{url: url}
+		if !refresh {
+			if e, ok := store.Get(url); ok {
+				d.flights = e.Results
+				d.meta = metadata{Cached: true, FetchedAt: e.FetchedAt}
+				return d
+			}
 		}
-		d.flights, d.err = gf.ParseResults(body, *q.Legs[0].DepartureDate, c.Options.Currency)
-		d.meta.FetchedAt = time.Now().UTC()
+		if *q.Legs[0].DepartureDate != firstDate {
+			select {
+			case <-time.After(time.Duration(50+rand.IntN(150)) * time.Millisecond):
+			case <-ctx.Done():
+				d.err = fmt.Errorf("%w: %w", gf.ErrUpstream, ctx.Err())
+				return d
+			}
+		}
+		d.flights, d.meta.Attempts, d.err = c.Search(ctx, url, *q.Legs[0].DepartureDate)
+		if d.err == nil {
+			d.meta.FetchedAt = time.Now().UTC()
+			store.Put(url, cache.Entry{FetchedAt: d.meta.FetchedAt, Results: d.flights})
+		}
 		return d
 	}
 }
@@ -57,14 +70,6 @@ func search(ctx context.Context, r Request, fetch fetchFunc) (response, error) {
 	for range min(2, len(days)) {
 		wg.Go(func() {
 			for i := range jobs {
-				if i > 0 {
-					select {
-					case <-time.After(time.Duration(50+rand.IntN(150)) * time.Millisecond):
-					case <-ctx.Done():
-						days[i].err = fmt.Errorf("%w: %w", gf.ErrUpstream, ctx.Err())
-						continue
-					}
-				}
 				days[i] = fetch(ctx, queries[i])
 			}
 		})

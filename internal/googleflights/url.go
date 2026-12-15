@@ -12,7 +12,10 @@ type URLOptions struct {
 // BuildURL encodes the query and adds localization.
 // It does not validate search settings or fetch results.
 func BuildURL(query TFS, options URLOptions) (*url.URL, error) {
-	u, err := url.Parse(baseURL + "/search")
+	return buildURL(baseURL, query, options)
+}
+func buildURL(base string, query TFS, options URLOptions) (*url.URL, error) {
+	u, err := url.Parse(base + "/search")
 	if err != nil {
 		return nil, err
 	}

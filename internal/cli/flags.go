@@ -3,14 +3,18 @@ package cli
 import (
 	"flag"
 	"fmt"
+	"github.com/adamascencio/Go-Flights/internal/cache"
 	gf "github.com/adamascencio/Go-Flights/internal/googleflights"
 	"io"
 	"strings"
+	"time"
 )
 
 // Options contains URL settings, local result sorting, and output formatting.
 type Options struct {
-	URL gf.URLOptions
+	URL               gf.URLOptions
+	Timeout, CacheTTL time.Duration
+	NoCache           bool
 
 	Output string
 	Pretty bool
@@ -55,6 +59,9 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 	fs.IntVar(departureEnd, "latest-departure-hour", -1, "last included departure hour (0-23)")
 	fs.IntVar(arrivalStart, "earliest-arrival-hour", -1, "first included arrival hour (0-23)")
 	fs.IntVar(arrivalEnd, "latest-arrival-hour", -1, "last included arrival hour (0-23)")
+	timeout := fs.Duration("timeout", 0, "overall deadline (default 30s, 90s for a range)")
+	ttl := fs.Duration("cache-ttl", 10*time.Minute, "reuse cached searches for up to this duration (max 240h)")
+	noCache := fs.Bool("no-cache", false, "refresh cached results without reading them")
 	pretty := fs.Bool("pretty", false, "indent JSON output")
 	limit := fs.Int("limit", 0, "maximum results after sorting (0 for all)")
 	fs.Usage = func() {}
@@ -67,7 +74,7 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 		}
 		return Request{}, Options{}, invalid(flagField(err), "%v", err)
 	}
-	o := Options{Pretty: *pretty, Output: *outputFormat, URL: gf.URLOptions{Language: strings.TrimSpace(*language), Region: strings.ToLower(strings.TrimSpace(*region))}}
+	o := Options{Timeout: *timeout, CacheTTL: *ttl, NoCache: *noCache, Pretty: *pretty, Output: *outputFormat, URL: gf.URLOptions{Language: strings.TrimSpace(*language), Region: strings.ToLower(strings.TrimSpace(*region))}}
 	var r Request
 	if fs.NArg() > 0 {
 		return r, o, invalid("args", "unexpected positional arguments: %s", strings.Join(fs.Args(), " "))
@@ -83,6 +90,12 @@ func Parse(args []string, output io.Writer) (Request, Options, error) {
 	}
 	visited := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { visited[f.Name] = true })
+	if visited["timeout"] && *timeout <= 0 {
+		return r, o, invalid("timeout", "timeout must be positive")
+	}
+	if *ttl < 0 || *ttl > cache.MaxAge {
+		return r, o, invalid("cache_ttl", "cache TTL must be between 0 and 240h")
+	}
 	list := func(name string, v *string) []string {
 		if !visited[name] {
 			return nil
